@@ -45,7 +45,7 @@ export function createApp() {
     res.setHeader("X-Request-Id", reqId);
     runWithReqId(reqId, next);
   });
-  app.use(helmet());
+  app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
   app.use(
     cors({
       origin: (requestOrigin, callback) => {

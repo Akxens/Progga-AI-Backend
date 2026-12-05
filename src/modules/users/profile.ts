@@ -37,7 +37,7 @@ export const ProfilePatch = z
   .partial();
 
 export type ProfilePatch = z.infer<typeof ProfilePatch>;
-export type Profile = { [K in keyof ProfilePatch]?: string } & { rewardedAt?: string };
+export type Profile = { [K in keyof ProfilePatch]?: string } & { rewardedAt?: string; photoUrl?: string };
 
 export const readProfile = (u: Pick<User, "profile">): Profile => (u.profile && typeof u.profile === "object" && !Array.isArray(u.profile) ? (u.profile as Profile) : {});
 
@@ -59,7 +59,7 @@ const has = (v?: string | null) => !!v && v.trim().length > 0;
 
 export function profileChecklist(u: User): { id: string; done: boolean }[] {
   const p = readProfile(u);
-  const photo = !!u.photoUpdatedAt;
+  const photo = !!u.photoUpdatedAt || !!p.photoUrl;
   if (u.role === "STUDENT") {
     return [
       { id: "name", done: has(u.name) },

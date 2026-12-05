@@ -2,6 +2,7 @@ import { Router, type Request } from "express";
 import multer from "multer";
 import { z } from "zod";
 import { MobileField } from "../../lib/contact";
+import { deleteImageFromCloudinary, isCloudinaryEnabled, uploadImageToCloudinary } from "../../lib/cloudinary";
 import { badRequest, forbidden, HttpError, notFound } from "../../lib/errors";
 import { prisma } from "../../lib/prisma";
 import { authed, requireAuth, requireFreshSession, requireRole } from "../../middleware/auth";
@@ -89,6 +90,21 @@ const photoUpload = multer({
 usersRouter.put("/photo", photoUpload.single("photo"), async (req, res) => {
   const me = authed(req);
   if (!req.file) throw badRequest("Choose a JPG, PNG or WebP picture under 1 MB");
+
+  if (isCloudinaryEnabled()) {
+    const uploaded = await uploadImageToCloudinary(req.file.buffer, req.file.mimetype, {
+      folder: "progga/avatars",
+      publicId: `user_${me.id}`,
+    });
+    const current = await prisma.user.findUniqueOrThrow({ where: { id: me.id } });
+    const nextProfile = { ...readProfile(current), photoUrl: uploaded.url };
+    const user = await prisma.user.update({
+      where: { id: me.id },
+      data: { profile: nextProfile as object, photoUpdatedAt: new Date() },
+    });
+    return res.json({ user: publicUser(user) });
+  }
+
   const photo = { mime: req.file.mimetype, data: new Uint8Array(req.file.buffer) };
   const [, user] = await prisma.$transaction([
     prisma.profilePhoto.upsert({ where: { userId: me.id }, create: { userId: me.id, ...photo }, update: photo }),
@@ -99,9 +115,24 @@ usersRouter.put("/photo", photoUpload.single("photo"), async (req, res) => {
 
 usersRouter.delete("/photo", async (req, res) => {
   const me = authed(req);
+  const current = await prisma.user.findUniqueOrThrow({ where: { id: me.id } });
+  const profile = { ...readProfile(current) };
+  const hadCloudinaryUrl = Boolean(profile.photoUrl);
+  if (hadCloudinaryUrl) {
+    delete profile.photoUrl;
+    if (isCloudinaryEnabled()) {
+      await deleteImageFromCloudinary(`progga/avatars/user_${me.id}`);
+    }
+  }
   const [, user] = await prisma.$transaction([
     prisma.profilePhoto.deleteMany({ where: { userId: me.id } }),
-    prisma.user.update({ where: { id: me.id }, data: { photoUpdatedAt: null } }),
+    prisma.user.update({
+      where: { id: me.id },
+      data: {
+        photoUpdatedAt: null,
+        ...(hadCloudinaryUrl ? { profile: profile as object } : {}),
+      },
+    }),
   ]);
   res.json({ user: publicUser(user) });
 });

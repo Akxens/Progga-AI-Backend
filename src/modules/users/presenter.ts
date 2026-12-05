@@ -3,12 +3,16 @@ import { levelProgress } from "../gamification/levels";
 import { skinById } from "../gamification/catalog";
 import { profileStatus, readProfile } from "./profile";
 
-/** Same-origin URL of a user's photo; the version busts caches after a change. */
-export const photoUrl = (u: Pick<User, "id" | "photoUpdatedAt">) => (u.photoUpdatedAt ? `/api/photos/${u.id}?v=${u.photoUpdatedAt.getTime()}` : null);
+/** URL of a user's photo: Cloudinary URL if stored, otherwise same-origin API photo with version cache-buster. */
+export const photoUrl = (u: Pick<User, "id" | "photoUpdatedAt" | "profile">) => {
+  const stored = readProfile(u).photoUrl;
+  if (stored) return stored;
+  return u.photoUpdatedAt ? `/api/photos/${u.id}?v=${u.photoUpdatedAt.getTime()}` : null;
+};
 
 export function publicUser(u: User) {
   const isStudent = u.role === "STUDENT";
-  const { rewardedAt, ...profile } = readProfile(u);
+  const { rewardedAt, photoUrl: _storedPhotoUrl, ...profile } = readProfile(u);
   return {
     id: u.id,
     name: u.name,

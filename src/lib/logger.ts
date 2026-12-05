@@ -1,4 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import fs from "node:fs";
+import path from "node:path";
 import pino from "pino";
 import { env } from "../config/env";
 
@@ -22,24 +24,41 @@ function prettyTransport() {
   return { target: "pino-pretty", options: { colorize: true, translateTime: "HH:MM:ss" } };
 }
 
-export const logger = pino({
-  level: env.isProd ? "info" : "debug",
-  mixin() {
-    const store = reqStore.getStore();
-    return store ? { reqId: store.reqId } : {};
+function buildStreams() {
+  if (!env.ENABLE_FILE_LOGS || process.env.VERCEL) return undefined;
+  try {
+    const logDir = path.join(process.cwd(), "logs");
+    fs.mkdirSync(logDir, { recursive: true });
+    return pino.multistream([
+      { stream: process.stdout },
+      { stream: pino.destination({ dest: path.join(logDir, "app.log"), sync: false }) },
+    ]);
+  } catch {
+    return undefined;
+  }
+}
+
+export const logger = pino(
+  {
+    level: env.isProd ? "info" : "debug",
+    mixin() {
+      const store = reqStore.getStore();
+      return store ? { reqId: store.reqId } : {};
+    },
+    // Never log raw student messages, credentials, secrets, or tokens.
+    redact: [
+      "req.headers.authorization",
+      "req.headers.cookie",
+      "req.headers['x-workspace']",
+      "password",
+      "*.password",
+      "*.mfaCode",
+      "*.phone",
+      "*.email",
+      "*.secret",
+      "*.token",
+    ],
+    transport: env.ENABLE_FILE_LOGS ? undefined : prettyTransport(),
   },
-  // Never log raw student messages, credentials, secrets, or tokens.
-  redact: [
-    "req.headers.authorization",
-    "req.headers.cookie",
-    "req.headers['x-workspace']",
-    "password",
-    "*.password",
-    "*.mfaCode",
-    "*.phone",
-    "*.email",
-    "*.secret",
-    "*.token",
-  ],
-  transport: prettyTransport(),
-});
+  buildStreams(),
+);

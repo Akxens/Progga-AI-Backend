@@ -63,6 +63,14 @@ const EnvSchema = z.object({
   ADMIN_APP_URL: z.string().default("http://localhost:3000"),
   /** Number of hours generated report exports remain downloadable before cleanup */
   REPORT_FILE_TTL_HOURS: z.coerce.number().int().positive().default(24),
+  // ── Media (Cloudinary) & Logging ───────────────────────────
+  CLOUDINARY_CLOUD_NAME: z.string().optional(),
+  CLOUDINARY_API_KEY: z.string().optional(),
+  CLOUDINARY_API_SECRET: z.string().optional(),
+  ENABLE_FILE_LOGS: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
 });
 
 const parsed = EnvSchema.safeParse(process.env);
